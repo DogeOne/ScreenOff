@@ -7,9 +7,9 @@
   &nbsp;·&nbsp; <a href="README.md">中文</a>
 </p>
 
-A portable utility for local Windows 10 and 11 desktops. No installer, service or administrator privileges required. Available in English and Chinese.
+For Windows 10 and 11 desktops and laptops. Use it during downloads, builds, offline rendering or background scripts. No installation or administrator privileges required. Available in English and Chinese.
 
-> **Your desktop stays accessible.** Use the Windows lock screen for privacy. Locking Windows ends the ScreenOff session.
+> **Your desktop stays accessible.** Press **Win + L** for privacy. While locked, ScreenOff leaves the displays to Windows and keeps requesting that the PC stay awake. It exits when you unlock.
 
 <p align="center"><img src="assets/settings-en.png" width="484" alt="Restore shortcut and startup settings"></p>
 
@@ -17,8 +17,10 @@ A portable utility for local Windows 10 and 11 desktops. No installer, service o
 
 1. Open **ScreenOff.exe**. The first run shows settings.
 2. Keep **Esc**, or click the blue shortcut area and press a new key combination.
-3. Choose **Save only** or **Save and turn off displays**. Later launches turn off the displays directly unless you select **Show settings on every launch**.
+3. Choose **Save and turn off displays** for a 1.5-second delay before the screens turn off, or **Save only**. Later launches skip settings unless you select **Show settings on every launch**.
 4. To change your shortcut later, hold **Shift** when launching or run `ScreenOff.exe --settings`.
+
+You usually don't need to change your power plan. The settings window shows the current power source and sleep timeout. Select **Power settings** to open Windows Settings. ScreenOff leaves your plan unchanged.
 
 | Action | Shortcut or command |
 | --- | --- |
@@ -32,14 +34,16 @@ ScreenOff checks for registered global shortcuts when saving and starting. Local
 ## Requirements and limitations
 
 - A local desktop running Windows 10 or 11 and [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/get-started/system-requirements). One AnyCPU executable supports 32-bit and 64-bit runtimes. ARM64 and specific dock or display setups are unverified.
-- The [Windows monitor power command](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand) applies to the desktop as a whole. Individual monitor selection is unavailable. The utility does not draw a black overlay, switch display outputs or require DDC/CI. External displays may briefly show “No signal”.
-- ScreenOff [requests that Windows prevent idle sleep](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate) while running. It leaves your power plan, manual sleep, lid and critical battery actions intact. Battery consumption continues.
-- Input, drivers or automation can wake the display. ScreenOff retries after a reported off-to-on transition, backs off during rapid wakes and may wait for a pause in continuous input. Displays can light up temporarily. If power notifications are missing, it avoids blind retries. Exit with the shortcut if the monitor stays on.
-- A temporary keyboard hook ignores events Windows marks as injected for the primary shortcut. The independent Windows backup hotkey can still respond to simulated chords. Secure desktops and exclusive input can limit shortcuts. Remote Desktop sessions are unsupported.
+- **For long tasks, plug in and leave the lid open.** ScreenOff [requests that Windows prevent idle sleep](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate). Windows may still sleep on battery, especially with [Modern Standby](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/prepare-software-for-modern-standby). Lid, manual sleep and low battery actions still apply. ScreenOff exits when Windows reports sleep, hibernation or resume.
+- **You can't select a single display.** The [Windows monitor power command](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand) applies to all displays and needs no DDC/CI or black overlay. External monitors may show “No signal” or switch inputs with auto-select or a linked KVM. App windows may move when some DisplayPort (DP) monitors wake from deep sleep.
+- **Monitor audio may cut out.** If your monitor speakers or headphones use HDMI or DP audio, use the PC's audio jack or a USB sound card connected directly to the PC for uninterrupted sound.
+- **Live capture may freeze or go black.** This can affect recording, broadcasting, image-based automation and some remote control or streaming apps. ScreenOff cannot start in a Windows Remote Desktop session.
+- Input, drivers or automation can wake the display. ScreenOff retries only after [Windows reports an off-to-on transition](https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids). Frequent wakes delay retries. Use the restore shortcut to exit if continuous input keeps the display on.
+- The primary shortcut ignores input Windows marks as simulated. Simulated key combinations can still trigger the backup. Secure desktops and exclusive input can limit shortcuts.
 
 ## Privacy and development
 
-Saving preferences writes only the shortcut and startup option to `%LOCALAPPDATA%\ScreenOff\settings.ini`. The app does not log keystrokes, hardware IDs or wake history. It makes no network requests. Release binaries are unsigned. SHA-256 checksums are available on the release page.
+Saving preferences writes only the shortcut and startup option to `%LOCALAPPDATA%\ScreenOff\settings.ini`. The app does not log keystrokes, hardware IDs or wake history. It makes no network requests and installs no service. The executable is unsigned, so SmartScreen may appear on first launch. SHA-256 checksums are available on the release page.
 
 Run these commands from the source folder in a Windows command prompt.
 

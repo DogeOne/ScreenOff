@@ -30,7 +30,7 @@ internal static class Program {
         using (var tray = new NotifyIcon()) {
             IntPtr handle = session.Handle;
             RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(exit,
-                delegate { Win.PostMessageW(handle, Session.Restore, IntPtr.Zero, IntPtr.Zero); },
+                delegate { Win.PostMessageW(handle, Session.RestoreCommand, IntPtr.Zero, IntPtr.Zero); },
                 null, Timeout.Infinite, true);
             try {
                 menu.Items.Add(Ui.T("恢复屏幕并退出", "Restore and quit"), null, delegate { session.End("tray"); });
@@ -79,7 +79,7 @@ internal static class Program {
                             ask = true;
                             continue;
                         }
-                        using (var output = new SwitchWorker()) Run(session, icon, prefs.Key, output.Off);
+                        using (var output = new SwitchWorker(session.Plan)) Run(session, icon, prefs.Key, output.Off);
                         return 0;
                     }
                 }

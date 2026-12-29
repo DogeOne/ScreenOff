@@ -48,8 +48,10 @@ internal static class Win {
 internal sealed class SwitchWorker:IDisposable {
     readonly AutoResetEvent signal=new AutoResetEvent(false);
     readonly Thread thread;
+    readonly Policy plan;
     volatile bool quit, sent;
-    internal SwitchWorker(){
+    internal SwitchWorker(Policy plan){
+        this.plan=plan;
         thread=new Thread(Loop){IsBackground=true};
         thread.Start();
     }
@@ -58,14 +60,15 @@ internal sealed class SwitchWorker:IDisposable {
         for(;;){
             signal.WaitOne();
             if(quit)break;
+            if(!plan.CanTurnOff)continue;
             sent=true;
             Win.Display(false);
         }
-        if(sent){ Win.Display(true); Win.SetThreadExecutionState(3); }
+        if(sent && plan.ShouldWake){ Win.Display(true); Win.SetThreadExecutionState(3); }
     }
     public void Dispose() {
         quit=true; signal.Set();
         if(thread.Join(3000))signal.Dispose();
-        else if(sent) Win.SetThreadExecutionState(3);
+        else if(sent && plan.ShouldWake) Win.SetThreadExecutionState(3);
     }
 }

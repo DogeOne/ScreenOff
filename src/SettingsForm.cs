@@ -1,10 +1,11 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 
 internal sealed class SettingsForm : Form {
     readonly Button capture, save, start;
-    readonly Label hint, backup;
+    readonly Label hint, backup, power;
     readonly CheckBox always;
     readonly string file;
     readonly Color ink = Color.FromArgb(27, 36, 60);
@@ -58,7 +59,7 @@ internal sealed class SettingsForm : Form {
         heading = new Font(family, 17, FontStyle.Bold);
         bold = new Font(family, 10, FontStyle.Bold);
         shortcutFont = new Font("Segoe UI", 14, FontStyle.Bold);
-        ClientSize = new Size(484, 408);
+        ClientSize = new Size(484, 488);
         if (icon != null) {
             var moon = new PictureBox { Bounds = new Rectangle(24, 25, 48, 48), SizeMode = PictureBoxSizeMode.Zoom };
             moon.Image = icon.ToBitmap();
@@ -66,8 +67,8 @@ internal sealed class SettingsForm : Form {
             Controls.Add(moon);
         }
         Caption(Ui.Title, 86, 17, 370, 36, heading, ink);
-        Caption(T("关闭所有屏幕，电脑继续运行。桌面仍可操作。",
-                  "All displays off. The PC stays awake and unlocked."), 87, 51, 382, 27, Font, muted);
+        Caption(T("请求熄灭所有屏幕，阻止空闲睡眠。桌面仍可操作。",
+                  "Turn off all displays and keep Windows awake.\nThe desktop stays interactive."), 87, 49, 382, 42, Font, muted);
         Caption(T("退出熄屏的快捷键", "Restore shortcut"), 24, 96, 250, 26, bold, ink);
         var reset = ActionButton(T("恢复默认", "Reset"), 350, 93, 108, 30, Color.White, blue);
         capture = ActionButton("", 26, 130, 432, 54, pale, blue);
@@ -84,19 +85,48 @@ internal sealed class SettingsForm : Form {
         Controls.Add(always);
         Caption(T("按住 Shift 再启动，随时可以改键。", "Hold Shift when opening the app to change this later."),
                 24, 300, 438, 26, Font, muted);
-        save = ActionButton(T("仅保存", "Save only"), 26, 345, 153, 42, Color.FromArgb(239,242,247), ink);
-        start = ActionButton(T("保存并熄屏", "Save and turn off displays"), 191, 345, 267, 42, blue, Color.White);
+        power = Caption("", 24, 335, 436, 44, Font, muted);
+        var settings = new LinkLabel {
+            Text = T("系统电源设置", "Power settings"), LinkColor = blue, ActiveLinkColor = ink,
+            LinkBehavior = LinkBehavior.HoverUnderline, TextAlign = ContentAlignment.MiddleLeft,
+            Bounds = new Rectangle(24, 381, 436, 26), TabIndex = 3
+        };
+        settings.LinkClicked += delegate { OpenPowerSettings(); };
+        Controls.Add(settings);
+        Activated += delegate { power.Text = PowerInfo.Current(); };
+        save = ActionButton(T("仅保存", "Save only"), 26, 425, 153, 42, Color.FromArgb(239,242,247), ink);
+        start = ActionButton(T("保存并熄屏", "Save and turn off displays"), 191, 425, 267, 42, blue, Color.White);
         save.Click += delegate { Commit(false); };
         start.Click += delegate { Commit(true); };
         capture.TabIndex = 0;
         reset.TabIndex = 1;
         always.TabIndex = 2;
-        save.TabIndex = 3;
-        start.TabIndex = 4;
+        save.TabIndex = 4;
+        start.TabIndex = 5;
         choice = current == null ? Shortcut.Default : current.Key;
-        Shown += delegate { Choose(choice); };
+        Shown += delegate { Choose(choice); power.Text = PowerInfo.Current(); };
         Deactivate += delegate { if (listening) Choose(choice); };
         ResumeLayout(true);
+    }
+
+    protected override void WndProc(ref Message m) {
+        // Refresh if the user plugs in or unplugs while settings are open.
+        if (m.Msg == 0x218 && m.WParam.ToInt64() == 0xA && power != null) power.Text = PowerInfo.Current();
+        base.WndProc(ref m);
+    }
+
+    void OpenPowerSettings() {
+        try {
+            using (Process.Start(new ProcessStartInfo("ms-settings:powersleep") { UseShellExecute = true })) { }
+        } catch (Exception) {
+            try {
+                string control = System.IO.Path.Combine(Environment.SystemDirectory, "control.exe");
+                using (Process.Start(new ProcessStartInfo(control, "powercfg.cpl") { UseShellExecute = true })) { }
+            } catch (Exception) {
+                power.Text = T("无法打开系统电源设置，请从 Windows 设置中打开。",
+                               "Open Power settings manually in Windows Settings.");
+            }
+        }
     }
 
     internal void BeginCapture() {

@@ -4,29 +4,45 @@ using System.Collections.Generic;
 // Explicit OFF -> ON edges drive retries. All times are monotonic milliseconds.
 // A quiet or unresponsive display must never receive periodic power commands.
 internal sealed class Policy {
-    const int StartupDelay = 800, MinInterval = 450, QuietPeriod = 1500;
+    const int StartupDelay = 1500, MinInterval = 450, QuietPeriod = 1500;
     const int ShortWindow = 12000, LongWindow = 120000;
     readonly Queue<long> wakes = new Queue<long>();
     long due = -1, last = -10000, offSince = -1;
     int state = -1, pressure;
     bool started, settling;
 
-    internal string StopReason { get; private set; }
+    // The switch thread also checks these before acting on queued work.
+    volatile bool paused;
+    volatile string stopReason;
+    internal string StopReason { get { return stopReason; } }
+    internal bool CanTurnOff { get { return !paused && stopReason == null; } }
+    internal bool ShouldWake {
+        get {
+            string reason = stopReason;
+            return !paused && (reason == "shortcut" || reason == "backup" || reason == "tray" || reason == "restore");
+        }
+    }
     internal int Requests { get; private set; }
 
     internal void Start(long now) {
-        if (started || StopReason != null) return;
+        if (started || !CanTurnOff) return;
         started = true;
         due = now + StartupDelay;
     }
 
+    // Lock is one-way. Unlock ends this session instead of restarting it.
+    internal void Pause() {
+        paused = true;
+        due = -1;
+    }
+
     internal void Stop(string reason) {
-        if (StopReason == null) StopReason = reason;
+        if (stopReason == null) stopReason = reason;
         due = -1;
     }
 
     internal bool State(int value, long now, bool fresh) {
-        if (StopReason != null || (value != 0 && value != 1) || value == state) return false;
+        if (!CanTurnOff || (value != 0 && value != 1) || value == state) return false;
         int previous = state;
         state = value;
         if (!started) return false;
@@ -64,7 +80,7 @@ internal sealed class Policy {
     }
 
     internal bool Due(long now, uint idleMs = uint.MaxValue) {
-        if (StopReason != null || due < 0 || now < due) return false;
+        if (!CanTurnOff || due < 0 || now < due) return false;
         if (settling && idleMs < QuietPeriod) {
             due = now + (QuietPeriod - idleMs);
             return false;
@@ -78,6 +94,6 @@ internal sealed class Policy {
     }
 
     internal int Wait(long now) {
-        return due < 0 || StopReason != null ? -1 : (int)Math.Max(1, due - now);
+        return due < 0 || !CanTurnOff ? -1 : (int)Math.Max(1, due - now);
     }
 }

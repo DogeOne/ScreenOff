@@ -7,9 +7,9 @@
   &nbsp;·&nbsp; <a href="README.en.md">English</a>
 </p>
 
-适合想在下载、渲染或桌面自动化期间熄屏的 Windows 10 / 11 用户。单个可执行文件，无需安装或管理员权限。支持中文、英文界面。
+适用于 Windows 10 / 11 台式机和笔记本，适合下载、编译、离线渲染和运行后台脚本。单个可执行文件，无需安装或管理员权限。支持中文、英文界面。
 
-> **熄屏期间桌面仍可操作。** 离开时如果需要保护隐私，请使用 Windows 锁屏。锁屏会结束本次熄屏。
+> **熄屏期间桌面仍可操作。** 如需隐私，请按 **Win + L** 锁屏。锁屏后，程序把屏幕交给 Windows 管理，继续请求阻止空闲睡眠，解锁时自动退出。
 
 <p align="center"><img src="assets/settings-zh.png" width="484" alt="设置窗口，默认退出键为 Esc，可选择每次启动先显示设置"></p>
 
@@ -17,8 +17,10 @@
 
 1. 下载并打开 **ScreenOff.exe**。首次启动会显示设置。
 2. 默认按 **Esc** 退出熄屏。要改键，点击蓝色按键区域，再按下想用的快捷键。
-3. 点击 **保存并熄屏**，或选择 **仅保存**。默认从下次开始，双击程序直接熄屏。
+3. 点击 **保存并熄屏**，约 1.5 秒后熄屏。也可选择 **仅保存**。默认从下次开始，双击程序跳过设置。
 4. 按住 **Shift** 再启动程序，或运行 `ScreenOff.exe --settings`，可以重新设置。也可以勾选“每次启动先显示设置”。
+
+通常无需更改电源计划。设置窗口可查看当前供电方式和系统睡眠时间，点击 **系统电源设置** 可打开 Windows 设置。程序不会修改电源计划。
 
 | 操作 | 按键或命令 |
 | --- | --- |
@@ -32,14 +34,16 @@
 ## 兼容性与限制
 
 - 面向 Windows 10、11 的本地桌面，需 [.NET Framework 4.8 或更高版本](https://learn.microsoft.com/zh-cn/dotnet/framework/get-started/system-requirements)。同一份 AnyCPU 程序可在 32 位或 64 位 CLR 上运行。ARM64、不同扩展坞和显示器组合尚未逐机验证。
-- 程序通过 [Windows 显示器电源命令](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand) 向当前桌面的显示器统一请求熄屏，无法选择单块屏幕。无需 DDC/CI，不切换显示输出，不使用黑色遮罩。外接屏断开视频信号时可能短暂显示“无信号”。
-- 运行期间请求 Windows [阻止空闲睡眠](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate)。不会改写电源计划，也不会覆盖合盖、手动睡眠或低电量保护。使用电池时电脑会继续耗电。
-- 显卡驱动、外设和桌面自动化仍可能唤醒屏幕。程序收到 [Windows 熄屏后再亮屏的通知](https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids) 才会重试。唤醒密集时会逐渐延长间隔，持续输入也可能让屏幕暂时保持亮起。没有状态通知时不会循环发命令。如果熄屏失败，请按恢复键退出。
-- 本地键盘钩子仅在自检或熄屏会话中启用，主恢复键忽略 Windows 标记为模拟输入的事件。备用键由系统注册，模拟组合键仍可能触发。远程桌面、受保护的桌面或独占输入环境可能限制快捷键。
+- **长任务建议插电开盖。** 程序请求 Windows [阻止空闲睡眠](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate)，但使用电池时系统仍可能睡眠，尤其是支持[现代待机](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/prepare-software-for-modern-standby)的机型。合盖、手动睡眠和低电量保护照常生效。收到睡眠、休眠或唤醒通知时，程序自动退出。
+- **无法单独熄灭一块屏幕。** 程序通过 [Windows 显示器电源命令](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand) 请求所有屏幕熄灭，无需 DDC/CI，也不用黑色遮罩。外接屏可能显示“无信号”，开启自动搜源或联动 KVM 时可能切换输入源。部分 DisplayPort（DP）显示器从深度睡眠唤醒后，窗口可能重排。
+- **通过 HDMI 或 DP 接收声音的显示器音响或耳机可能静音。** 要持续听音，请改用主机音频口或直连主机的 USB 声卡。
+- **需要实时画面时慎用。** 录屏、直播、识图挂机和部分本地桌面远控或串流软件可能黑屏或停帧。不支持在 Windows 远程桌面会话中启动。
+- 外设、驱动或自动化操作可能点亮屏幕。程序仅在 [Windows 报告熄屏后又亮屏](https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids)时重试，频繁唤醒时延长间隔。持续输入可能让屏幕保持亮起，此时可按恢复键退出。
+- 主恢复键忽略 Windows 标记的模拟输入，备用键仍可能被模拟组合键触发。安全桌面或独占输入可能限制快捷键。
 
 ## 数据与构建
 
-仅在保存设置时写入 `%LOCALAPPDATA%\ScreenOff\settings.ini`，内容为退出键和启动偏好。程序不记录按键、设备标识或唤醒历史，不联网，不安装服务。此版本未做代码签名，发布页提供 SHA-256 校验值。
+仅在保存设置时写入 `%LOCALAPPDATA%\ScreenOff\settings.ini`，内容为退出键和启动偏好。程序不记录按键、设备标识或唤醒历史，不联网，不安装服务。可执行文件未签名，首次运行可能出现 SmartScreen 提示。发布页提供 SHA-256 校验值。
 
 在 Windows 命令提示符中进入源码目录。
 

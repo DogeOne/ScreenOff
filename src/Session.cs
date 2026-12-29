@@ -4,12 +4,14 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 internal sealed class Session : NativeWindow, IDisposable {
-    internal const int Restore = 0x8001, BackupId = 917;
+    internal const int Restore = 0x8001, RestoreCommand = 0x8002, BackupId = 917;
+    const int PowerBroadcast = 0x218, SessionChange = 0x2B1;
+    const int Suspend = 0x04, ResumeSuspend = 0x07, ResumeAutomatic = 0x12, SettingChange = 0x8013;
     internal static readonly Guid SessionStatus = new Guid("2b84c20e-ad23-4ddf-93db-05ffbd7efca5");
     internal static readonly Guid ConsoleStatus = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly Timer timer = new Timer();
-    readonly Policy plan = new Policy();
+    internal readonly Policy Plan = new Policy();
     readonly Keys primary;
     Guid status;
     bool hot, watch, awake, disposed, running, ownsLoop;
@@ -17,7 +19,7 @@ internal sealed class Session : NativeWindow, IDisposable {
     Win.Filter keyboard;
     uint previous;
     Action request;
-    internal string Reason { get { return plan.StopReason; } }
+    internal string Reason { get { return Plan.StopReason; } }
     internal Keys Emergency { get; private set; }
     internal Guid Status { get { return status; } }
 
@@ -27,7 +29,7 @@ internal sealed class Session : NativeWindow, IDisposable {
     }
 
     IntPtr Key(int code, IntPtr msg, IntPtr ptr) {
-        if (code == 0 && (msg.ToInt64() == 0x100 || msg.ToInt64() == 0x104)) {
+        if (code == 0 && Plan.CanTurnOff && (msg.ToInt64() == 0x100 || msg.ToInt64() == 0x104)) {
             int vk = Marshal.ReadInt32(ptr);
             if (vk == (int)(primary & Keys.KeyCode) &&
                 Shortcut.Matches(primary, vk, Marshal.ReadInt32(ptr, 8), Win.Held(), Win.WindowsKey) &&
@@ -79,7 +81,7 @@ internal sealed class Session : NativeWindow, IDisposable {
         if (!awake) throw new InvalidOperationException(Ui.T("无法阻止空闲睡眠。", "Cannot prevent idle sleep."));
         running = true;
         request = off;
-        plan.Start(clock.ElapsedMilliseconds);
+        Plan.Start(clock.ElapsedMilliseconds);
         timer.Tick += delegate { Pump(); };
         Pump();
     }
@@ -93,42 +95,61 @@ internal sealed class Session : NativeWindow, IDisposable {
 
     internal void End(string why) {
         if (disposed) return;
-        plan.Stop(why);
+        Plan.Stop(why);
         timer.Stop();
         if (running && ownsLoop) Application.ExitThread();
     }
 
     void Pump() {
         timer.Stop();
-        if (!running || disposed) return;
-        if (Reason != null) { End(Reason); return; }
+        if (!running || disposed || !Plan.CanTurnOff) return;
         long now = clock.ElapsedMilliseconds;
-        if (plan.Due(now, unchecked(Win.GetTickCount() - Win.InputStamp()))) {
+        if (Plan.Due(now, unchecked(Win.GetTickCount() - Win.InputStamp()))) {
             previous = Win.InputStamp();
             request();
         }
-        int delay = plan.Wait(clock.ElapsedMilliseconds);
+        int delay = Plan.Wait(clock.ElapsedMilliseconds);
         if (delay > 0) { timer.Interval = delay; timer.Start(); }
     }
 
+    void ReleaseShortcuts() {
+        if (hook != IntPtr.Zero && Win.UnhookWindowsHookEx(hook)) hook = IntPtr.Zero;
+        if (hot && Win.UnregisterHotKey(Handle, BackupId)) hot = false;
+    }
+
+    internal static string SystemExit(int message, long code) {
+        if (message == PowerBroadcast && (code == Suspend || code == ResumeSuspend || code == ResumeAutomatic))
+            return "power";
+        if (message == SessionChange && (code == 2 || code == 4 || code == 6 || code == 8)) return "session";
+        if (message == 0x10 || (message == 0x16 && code != 0)) return "close";
+        return null;
+    }
+
     protected override void WndProc(ref Message m) {
-        if (m.Msg == 0x218 && m.WParam.ToInt64() == 0x8013 && m.LParam != IntPtr.Zero && !disposed) {
+        long code = m.WParam.ToInt64();
+        if (m.Msg == PowerBroadcast && code == SettingChange && m.LParam != IntPtr.Zero && !disposed && Plan.CanTurnOff) {
             Guid g = (Guid)Marshal.PtrToStructure(m.LParam, typeof(Guid));
             if (g == status && Marshal.ReadInt32(m.LParam, 16) >= 4) {
                 int state = Marshal.ReadInt32(m.LParam, 20);
-                plan.State(state, clock.ElapsedMilliseconds, Win.Recent(previous, Win.InputStamp()));
+                Plan.State(state, clock.ElapsedMilliseconds, Win.Recent(previous, Win.InputStamp()));
                 Pump();
                 m.Result = new IntPtr(1);
                 return;
             }
         }
-        long code = m.WParam.ToInt64();
-        if (m.Msg == Restore) End("shortcut");
-        else if (m.Msg == 0x312 && code == BackupId) End("backup");
-        else if (m.Msg == 0x2B1 && (code == 2 || code == 4 || code == 6 || code == 7 || code == 8)) End("session");
-        else if (m.Msg == 0x10 || (m.Msg == 0x16 && code != 0)) End("close");
+        string reason = SystemExit(m.Msg, code);
+        if (reason != null) End(reason);
+        else if (m.Msg == SessionChange && code == 7 && !disposed) {
+            // Keep the execution state until unlock, but leave the lock screen alone.
+            Plan.Pause();
+            timer.Stop();
+            ReleaseShortcuts();
+        }
+        else if (m.Msg == RestoreCommand) End("restore");
+        else if (m.Msg == Restore && Plan.CanTurnOff) End("shortcut");
+        else if (m.Msg == 0x312 && code == BackupId && Plan.CanTurnOff) End("backup");
         else { base.WndProc(ref m); return; }
-        m.Result = IntPtr.Zero;
+        m.Result = m.Msg == PowerBroadcast ? new IntPtr(1) : IntPtr.Zero;
     }
 
     public void Dispose() {
@@ -136,11 +157,10 @@ internal sealed class Session : NativeWindow, IDisposable {
         disposed = true;
         running = false;
         timer.Dispose();
-        if (hook != IntPtr.Zero) Win.UnhookWindowsHookEx(hook);
+        ReleaseShortcuts();
         if (awake) Win.SetThreadExecutionState(0x80000000);
         if (cookie != IntPtr.Zero) Win.UnregisterPowerSettingNotification(cookie);
         if (watch) Win.WTSUnRegisterSessionNotification(Handle);
-        if (hot) Win.UnregisterHotKey(Handle, BackupId);
         if (Handle != IntPtr.Zero) DestroyHandle();
     }
 }
